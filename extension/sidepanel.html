@@ -3260,6 +3260,54 @@
           outline: 2px solid Highlight;
         }
       }
+
+      /* Workspace */
+      .workspace-header {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 3px 12px;
+        padding: 10px 16px;
+      }
+      .workspace-name {
+        grid-column: 1;
+        font-size: 15px;
+        font-weight: 700;
+        letter-spacing: -0.025em;
+      }
+      .workspace-header #where { grid-column: 1; grid-row: 2; gap: 6px; }
+      .workspace-header .acts { grid-column: 2; grid-row: 1 / span 2; }
+      #empty { align-self: center; width: min(100%, 460px); gap: 20px; }
+      #empty .hello { align-items: flex-start; margin: 0; }
+      #empty .ask-line {
+        text-align: left;
+        font-size: clamp(1.55rem, 5.7vw, 2rem);
+        line-height: 1.08;
+        letter-spacing: -0.055em;
+      }
+      #chips, #wf-chips { gap: 0; }
+      #empty .chip {
+        border: 0;
+        border-top: 1px solid var(--border);
+        border-radius: 0;
+        background: transparent;
+        padding: 11px 4px;
+        min-height: 40px;
+      }
+      #empty .chip:hover { background: var(--surface); }
+      .run .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .run .timing-report { margin: 0; padding: 8px 12px; border-top: 1px solid var(--border); }
+      .timing-report summary { cursor: pointer; font-size: 12px; color: var(--text-muted); }
+      .timing-report ol { padding: 0; margin: 8px 0 0; list-style: none; }
+      .timing-report li {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 8px;
+        padding: 5px 0;
+        border-bottom: 1px solid var(--border);
+        font-size: 12px;
+        overflow-wrap: anywhere;
+      }
+      .timing-report li span:last-child { color: var(--text-muted); font-variant-numeric: tabular-nums; }
     </style>
   </head>
   <body>
@@ -3453,7 +3501,8 @@
       <span class="boot-by">by Jassydev</span>
     </div>
 
-    <header class="hd">
+    <header class="hd workspace-header">
+      <div class="workspace-name">CopperOS</div>
       <div id="where">
         <span id="status"
           ><span id="dot" class="dot" role="img" aria-label="Connecting"></span
@@ -3506,35 +3555,25 @@
       <div id="log">
         <div id="empty">
           <div class="hello">
-            <span class="mark" aria-hidden="true"
-              ><img src="assets/icons/icon-128.png" alt=""
-            /></span>
             <div class="ask-line">
-              <span class="for-task">What should it do on this page?</span
-              ><span class="for-mold">What should this mold do?</span>
+              <span class="for-task">What are we working on?</span>
+              <span class="for-mold">What should this mold do?</span>
             </div>
-            <div class="lbl">
-              <span class="for-task">Type a task, or start from one of these</span
-              ><span class="for-mold">Describe it below, in your own words</span>
-            </div>
-            <div class="secure">
-              <svg class="g"><use href="#g-lock" /></svg>Your chats are
-              encrypted
-            </div>
+            <div class="lbl for-mold">Describe the steps below.</div>
           </div>
           <div id="wf-chips" hidden></div>
           <div id="chips">
             <button class="chip" type="button">
               <i class="i i-try"></i
-              ><span>Find UX designer jobs in New York</span>
+              ><span>Summarize this tab</span>
             </button>
             <button class="chip" type="button">
               <i class="i i-try"></i
-              ><span>Summarize this page in three bullet points</span>
+              ><span>Compare my open tabs</span>
             </button>
             <button class="chip" type="button">
               <i class="i i-try"></i
-              ><span>Find their contact email or support form</span>
+              ><span>Find the contact or support page</span>
             </button>
           </div>
         </div>

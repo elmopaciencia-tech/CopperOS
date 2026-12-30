@@ -197,6 +197,10 @@ function snapshotUrl(chatId: string): string | null {
   return line.startsWith("# ") ? line.slice(2).trim() : null;
 }
 
+export function currentPageUrl(userId: string, chatId: string): string | null {
+  return snapshotUrl(chatKey({ userId, chatId }));
+}
+
 /** Judge the job whose details are open, record a skip, and remember the verdict for the apply click. */
 async function assessJob(
   which: string,

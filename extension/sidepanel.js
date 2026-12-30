@@ -562,11 +562,12 @@ function startRun(startedAt) {
     '<div class="live" hidden><span class="badge">LIVE</span><img alt="Live view of the tab it is working in" /></div>' +
     '<div class="think" hidden></div>' +
     '<button class="more" type="button" hidden></button>' +
-    '<div class="steps"></div></div>';
+    '<div class="steps"></div>' +
+    '<details class="timing-report" hidden><summary>Tool timings</summary><ol></ol></details></div>';
   el.querySelector(".stop").addEventListener("click", cancelRun);
   el.querySelector(".watch").addEventListener("click", toggleWatch);
   log.appendChild(el);
-  const r = { el, steps: 0, startedAt, showAll: false, demo: null };
+  const r = { el, steps: 0, startedAt, showAll: false, demo: null, phase: "", modelMs: 0, toolMs: 0 };
   const demoButton = el.querySelector(".demo");
   demoButton.addEventListener("click", async () => {
     if (!r.demo && run === r) {
@@ -604,6 +605,36 @@ function startRun(startedAt) {
   renderRun();
   scrollToBottom();
   return r;
+}
+
+function showRunPhase(phase) {
+  if (!run) showRun();
+  run.phase = phase === "Waiting for Vibe" ? phase : phase.replaceAll("_", " ");
+  renderRun();
+}
+
+function addRunTiming(text) {
+  let timing;
+  try { timing = JSON.parse(text); } catch { return; }
+  if (!run || typeof timing?.name !== "string" || !Number.isFinite(timing.ms)) return;
+  const report = run.el.querySelector(".timing-report");
+  const list = report.querySelector("ol");
+  const row = document.createElement("li");
+  const label = document.createElement("span");
+  const duration = document.createElement("span");
+  label.textContent = timing.name === "Vibe"
+    ? `Vibe · ${timing.effort}${timing.retried ? " · retried" : ""}`
+    : timing.name.replaceAll("_", " ") + (timing.status === "error" ? " · failed" : timing.status === "waiting" ? " · approval" : timing.status === "repeated" ? " · repeated result" : "");
+  if (Number.isFinite(timing.tokens)) label.textContent += ` · ${timing.tokens.toLocaleString()} input tokens`;
+  duration.textContent = `${(timing.ms / 1000).toFixed(2)}s`;
+  row.append(label, duration);
+  list.appendChild(row);
+  if (timing.name === "Vibe") run.modelMs += timing.ms;
+  else run.toolMs += timing.ms;
+  report.querySelector("summary").textContent =
+    `Tool timings · Vibe ${(run.modelMs / 1000).toFixed(1)}s · Browser ${(run.toolMs / 1000).toFixed(1)}s`;
+  report.hidden = false;
+  run.el.querySelector(".run-b").hidden = false;
 }
 
 function addStep(kind, text) {
@@ -661,7 +692,7 @@ function renderRun() {
   const n = run.steps;
   const t = run.el.querySelector(".t");
   const meta = run.el.querySelector(".meta");
-  t.textContent = waiting ? "Paused" : n ? `Step ${n}` : "Starting";
+  t.textContent = waiting ? "Paused" : run.phase || (n ? `Step ${n}` : "Starting");
   if (waiting) {
     meta.textContent = n ? `Step ${n}` : "";
     meta.title = "";
@@ -724,7 +755,7 @@ function finishRun(kind, text, at = null) {
   sum.innerHTML = icon(glyph);
   sum.append(words.filter(Boolean).join(" · "));
   if (kind === "done" && text) sum.title = text;
-  sum.disabled = r.steps === 0;
+  sum.disabled = r.steps === 0 && !r.modelMs;
   if (r.steps) {
     sum.insertAdjacentHTML("beforeend", icon("chev").replace('class="g"', 'class="g chev"'));
     sum.setAttribute("aria-label", `${sum.textContent} — show steps`);
@@ -775,6 +806,8 @@ function renderEvent(ev, live = false) {
     if (live) announce(`CopperOS says: ${text.replace(/[*_`#>]/g, "").replace(/\s+/g, " ").trim().slice(0, 400)}`);
     return;
   }
+  if (kind === "run-phase") return showRunPhase(text);
+  if (kind === "run-timing") return addRunTiming(text);
   if (kind === "rules") return addRules(text);
   if (kind === "think") return setThink(text);
   if (TERMINAL.includes(kind)) {

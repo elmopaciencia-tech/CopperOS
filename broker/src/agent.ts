@@ -10,7 +10,7 @@ import { createHash } from "node:crypto";
 
 import { setTimeout as sleep } from "node:timers/promises";
 import OpenAI from "openai";
-import { localVibe, vibeCompletion } from "./vibe.js";
+import { localVibe, vibeCompletion, VibeResponseError } from "./vibe.js";
 import {
   abortedError,
   emit,
@@ -24,6 +24,7 @@ import {
 import {
   APPROVAL_DENIED,
   askResult,
+  currentPageUrl,
   missingArgs,
   PauseForUser,
   refLabel,
@@ -784,6 +785,9 @@ type Loop = {
   markBefore: string | false;
   tracked: TaskState | null;
   watch: Watch | null;
+  recentResults?: string[];
+  cycleWarnings?: number;
+  haltReason?: string;
   /** Where this round's context starts: null for the whole chat, or a fresh round's brief. */
   from: Msg | null;
   finalText: string;
@@ -904,6 +908,36 @@ async function chargeFor(active: Active, res: OpenAI.Chat.Completions.ChatComple
   });
 }
 
+function toolResultNeedsReplan(name: string, content: unknown): boolean {
+  if (typeof content !== "string") return false;
+  return /^(Error:|Not entered:|Skipped:|User declined this action)/.test(content) ||
+    (name === "paste" && /\n\nThe field(?:'s old content could not| is still EMPTY| now reads)/.test(content));
+}
+
+const CHANGES_PAGE = new Set(["open_tab", "navigate", "go_back", "activate_tab", "close_tab"]);
+
+/** Use the configured routine effort unless the most recent action failed. */
+function vibeTurn(active: Active, messages: Msg[]) {
+  const vibe = active.vibe;
+  if (!vibe?.routineThinking) return active;
+  const last = messages.at(-1);
+  const recovering = last?.role === "tool" && toolResultNeedsReplan("", last.content);
+  return recovering ? active : { ...active, vibe: { ...vibe, thinking: vibe.routineThinking } };
+}
+
+/** Flag an identical observation cycle, even when its actions alternate. */
+function repeatedVibeResult(loop: Loop, name: string, args: string, result: ToolResult): boolean {
+  const recent = loop.recentResults ??= [];
+  recent.push(createHash("sha256").update(JSON.stringify([name, args, result])).digest("base64url"));
+  if (recent.length > 9) recent.shift();
+  for (const size of [1, 2, 3]) {
+    if (recent.length < size * 3) continue;
+    const end = recent.slice(-size);
+    if (end.every((value, i) => value === recent.at(i - size * 2) && value === recent.at(i - size * 3))) return true;
+  }
+  return false;
+}
+
 async function requestCompletion(
   active: Active,
   messages: Msg[],
@@ -913,7 +947,8 @@ async function requestCompletion(
   tools: OpenAI.Chat.Completions.ChatCompletionTool[] = TOOL_DEFS,
 ) {
   if (active.vibe) {
-    return vibeCompletion(active.vibe, stripImages(messages, IMAGE_LEFT_OUT), toolChoice ? [] : tools, signal);
+    const available = tools.filter((tool) => tool.type !== "function" || tool.function.name !== "screenshot");
+    return vibeCompletion(active.vibe, stripImages(messages, IMAGE_LEFT_OUT), toolChoice ? [] : available, signal);
   }
   const body = (effort: Effort) =>
     ({
@@ -1420,6 +1455,13 @@ export class Agent {
           paused: this.pause(again, loop),
           timeUsedMs: this.clock.used(),
         };
+      }
+      if (active.vibe && rest.length) {
+        for (const call of rest) this.session.messages.push({
+          role: "tool", tool_call_id: call.id,
+          content: "Skipped: the batch paused for the user. Replan from their answer and the latest browser state.",
+        });
+        return await this.drive(active, budget, usage, abort.signal, loop, "high");
       }
       return await this.drive(active, budget, usage, abort.signal, loop, "high", rest);
     } catch (err) {
@@ -2209,14 +2251,28 @@ export class Agent {
           }
         }
 
-        const res = await createCompletion(
-          active,
-          messages,
-          signal,
-          loop.step === 1 ? firstEffort : "high",
-          wordsOnly ? "none" : undefined,
-          loop.molding ? MOLD_TOOL_DEFS : TOOL_DEFS,
+        let turn = vibeTurn(active, messages);
+        const started = performance.now();
+        if (turn.vibe) emit("run-phase", this.session.id, "Waiting for Vibe");
+        const complete = () => createCompletion(
+          turn, messages, signal, loop.step === 1 ? firstEffort : "high",
+          wordsOnly ? "none" : undefined, loop.molding ? MOLD_TOOL_DEFS : TOOL_DEFS,
         );
+        let retried = false;
+        const res = await complete().catch((error) => {
+          if (!(error instanceof VibeResponseError) || !active.vibe ||
+              active.vibe.thinking === turn.vibe?.thinking || signal.aborted) throw error;
+          emit("run-phase", this.session.id, "Retrying Vibe at higher effort");
+          retried = true;
+          turn = active;
+          return complete();
+        });
+        if (turn.vibe) {
+          const detail = { name: "Vibe", ms: Math.round(performance.now() - started),
+            tokens: res.usage?.prompt_tokens, effort: turn.vibe.thinking, retried };
+          emit("run-timing", this.session.id, JSON.stringify(detail));
+          console.log(`[timing ${this.session.id}] ${JSON.stringify(detail)}`);
+        }
 
         usage.input += res.usage?.prompt_tokens ?? 0;
         usage.output += res.usage?.completion_tokens ?? 0;
@@ -2249,6 +2305,10 @@ export class Agent {
 
       const waiting = await this.runCalls(calls, active, signal, loop);
       if (waiting) return { ...ended, text, waiting };
+      if (loop.haltReason) {
+        this.session.messages.push({ role: "assistant", content: loop.haltReason });
+        return { ...ended, text: loop.haltReason };
+      }
 
       // Written every step, so an interrupted run still leaves a resumable
       // chat rather than losing the whole turn.
@@ -2291,7 +2351,14 @@ export class Agent {
     loop: Loop,
     preApproved = false,
   ): Promise<Waiting | null> {
+    let failed = false;
+    let pageChanged = false;
     for (const c of calls) {
+      if (active.vibe && failed) {
+        this.session.messages.push({ role: "tool", tool_call_id: c.id,
+          content: "Skipped: a previous action in this batch failed. Inspect the latest page before retrying." });
+        continue;
+      }
       // Stopped partway through a step: the calls left get answered, since
       // every call needs a result, but none of them runs.
       if (signal.aborted) {
@@ -2330,6 +2397,9 @@ export class Agent {
       }
       let input: unknown;
       let label: string | null = null;
+      let status = "ok";
+      const started = performance.now();
+      if (active.vibe) emit("run-phase", this.session.id, c.function.name);
       try {
         // Local models emit malformed argument JSON often enough that this
         // has to be a normal tool error the model can read and retry, not a
@@ -2343,23 +2413,45 @@ export class Agent {
             `Arguments were not valid JSON: ${c.function.arguments}. Re-issue the call with valid JSON.`,
           );
         }
+        if (active.vibe && pageChanged && typeof (input as { ref?: unknown } | null)?.ref === "string") {
+          throw new Error("The previous action changed pages. This queued target refers to the previous page. Use the latest observation.");
+        }
         const missing = missingArgs(tool.def, input);
         if (missing) throw new Error(missing);
         // Named now: the call's result replaces the snapshot it names from.
         const ref = (input as { ref?: unknown }).ref;
         if (typeof ref === "string") label = refLabel(this.userId, this.session.id, ref);
-        const out: ToolResult = await tool.run(input, this.toolCtx(active, signal, preApproved));
-        this.session.messages.push({
-          role: "tool",
-          tool_call_id: c.id,
-          content: out as any,
-        });
+        const before = active.vibe ? currentPageUrl(this.userId, this.session.id) : null;
+        const out = await tool.run(input, this.toolCtx(active, signal, preApproved));
+        if (active.vibe) {
+          const after = currentPageUrl(this.userId, this.session.id);
+          pageChanged ||= before !== after || CHANGES_PAGE.has(c.function.name);
+          if (toolResultNeedsReplan(c.function.name, out)) {
+            failed = true;
+            status = "error";
+          }
+        }
+
+        let content = out;
+        if (active.vibe && repeatedVibeResult(loop, c.function.name, c.function.arguments, out)) {
+          loop.cycleWarnings = (loop.cycleWarnings ?? 0) + 1;
+          failed = true;
+          status = "repeated";
+          content = "Error: The browser returned the same result across three cycles. " +
+            "Change strategy, or report what you verified and where you are blocked.";
+          if (loop.cycleWarnings >= 2) {
+            loop.haltReason = "The browser returned the same results repeatedly. I stopped here because I could not verify further progress.";
+            emit("say", this.session.id, loop.haltReason);
+          }
+        }
+        this.session.messages.push({ role: "tool", tool_call_id: c.id, content: content as any });
         this.logAction(loop, describeAction(c.function.name, input, label, out));
       } catch (err) {
         // Not a failure: the call is waiting on the person, and so is the
         // turn. A loop, which runs until the user stops it, waits only on an
         // approval: a question is skipped and recorded, and the loop goes on.
         if (err instanceof PauseForUser) {
+          status = "waiting";
           if (!loop.tracked?.loop || err.request.kind === "approval") return { callId: c.id, request: err.request };
           const content = await this.skipForLoop(err.request);
           this.session.messages.push({ role: "tool", tool_call_id: c.id, content });
@@ -2369,6 +2461,8 @@ export class Agent {
         // The person stopped this chat in the extension, which refuses every
         // op from now on: end the run here, as a cancel, whether or not the
         // cancel itself reached the broker.
+        status = "error";
+        failed = true;
         if (err instanceof Halted) this.cancel();
         // Failures are values, not exceptions. A stale ref or a timeout is
         // recoverable and the model handles it well when it can see it.
@@ -2380,6 +2474,12 @@ export class Agent {
           content: `Error: ${text}`,
         });
         this.logAction(loop, describeAction(c.function.name, input, label, new Error(text)));
+      } finally {
+        if (active.vibe) {
+          const detail = JSON.stringify({ name: c.function.name, ms: Math.round(performance.now() - started), status });
+          emit("run-timing", this.session.id, detail);
+          console.log(`[timing ${this.session.id}] ${detail}`);
+        }
       }
     }
     return null;

@@ -49,7 +49,12 @@ executes proposed actions through its existing approval and browser-tool flow.
 The adapter runs each model turn in headless text mode with Vibe tools disabled,
 so model perception uses the accessibility tree and page text. The live preview
 and GIF recorder still work for people. Vibe uses the account and provider already
-configured in your CLI.
+configured in your CLI. To use lighter reasoning on routine turns, set
+`COPPEROS_VIBE_ROUTINE_THINKING=low`. The broker still uses the configured
+`COPPEROS_VIBE_THINKING` when recovering from a tool error or an invalid response.
+The activity panel shows time spent in Vibe and on each browser tool.
+Known actions can run in order as one batch. If an action fails or the task
+pauses for your input, the model replans the remaining work.
 
 ### Browser features
 
