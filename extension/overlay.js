@@ -1,7 +1,7 @@
 // Agent presence overlay.
 //
 // Injected into the controlled tab only while a run is in progress, so you can
-// see at a glance which tab CopperOS is driving and where it is pointing: a glowing
+// see at a glance which tab DuckBrowse is driving and where it is pointing: a glowing
 // monochrome frame, a status pill, and a cursor that follows the agent's pointer.
 //
 // Built to stay out of the way of both the page and the agent:
@@ -174,7 +174,7 @@
 
   const pill = el("div", "pill", stage);
   el("span", "dot", pill);
-  el("span", null, pill).textContent = "CopperOS is working";
+  el("span", null, pill).textContent = "DuckBrowse is working";
 
   const ptr = el("div", "ptr", stage);
   ptr.hidden = true; // until the agent's pointer has a real position
@@ -187,7 +187,7 @@
     d: "M2 1.5 L2 18 L6.6 13.9 L9.6 20.6 L12.6 19.3 L9.7 12.8 L15.8 12.8 Z",
     fill: "url(#tact-ptr)", stroke: "#fff", "stroke-width": "1.6", "stroke-linejoin": "round",
   }, arrow);
-  el("span", "tag", ptr).textContent = "CopperOS";
+  el("span", "tag", ptr).textContent = "DuckBrowse";
 
   // ── top layer ─────────────────────────────────────────────────────────────
 

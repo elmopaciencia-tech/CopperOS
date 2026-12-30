@@ -1,4 +1,4 @@
-// Each agent's tabs: its own "CopperOS · <id>" group, and closing what it no
+// Each agent's tabs: its own "DuckBrowse · <id>" group, and closing what it no
 // longer uses.
 //
 // One group per chat. It holds the tab that chat is driving plus the tabs it
@@ -23,7 +23,16 @@ const NONE = -1; // chrome.tabGroups.TAB_GROUP_ID_NONE
 const COLORS = ["purple", "blue", "cyan", "green", "yellow", "orange", "pink", "red", "grey"];
 
 function titleFor(chatId) {
+  return `DuckBrowse · ${chatId.slice(-6)}`;
+}
+
+function legacyTitleFor(chatId) {
   return `CopperOS · ${chatId.slice(-6)}`;
+}
+
+async function groupsFor(chatId) {
+  const titles = [titleFor(chatId), legacyTitleFor(chatId)];
+  return (await Promise.all(titles.map((title) => chrome.tabGroups.query({ title })))).flat();
 }
 
 function colorFor(chatId) {
@@ -73,7 +82,7 @@ const serial = (fn) =>
   }).catch(() => {}));
 
 const ownsNow = (chatId, tabId) => Object.hasOwn(stateFor(chatId).owned, String(tabId));
-const isOurs = (g, chatId) => Boolean(g) && g.title === titleFor(chatId);
+const isOurs = (g, chatId) => Boolean(g) && (g.title === titleFor(chatId) || g.title === legacyTitleFor(chatId));
 
 // ── the one group, per chat ─────────────────────────────────────────────────
 
@@ -86,13 +95,13 @@ async function findGroup(chatId, windowId) {
   }
   // Lost track (worker restart, browser restart): adopt an existing one rather
   // than making another. Prefer the one in the window we are working in.
-  const found = await chrome.tabGroups.query({ title: titleFor(chatId) });
+  const found = await groupsFor(chatId);
   return found.find((g) => g.windowId === windowId) ?? found[0] ?? null;
 }
 
 /** Fold every other one of this chat's groups into `keep`, or dissolve it if it cannot be. */
 async function dedupe(chatId, keep) {
-  const all = await chrome.tabGroups.query({ title: titleFor(chatId) });
+  const all = await groupsFor(chatId);
   for (const g of all) {
     if (g.id === keep.id) continue;
     const ids = (await chrome.tabs.query({ groupId: g.id })).map((t) => t.id);
@@ -134,6 +143,7 @@ async function ensureGrouped(chatId, tabId) {
     await chrome.tabs.group({ groupId: g.id, tabIds: [tabId] });
   }
 
+  if (g.title === legacyTitleFor(chatId)) await chrome.tabGroups.update(g.id, { title: titleFor(chatId) });
   s.groupId = g.id;
   s.groupedFor = tabId;
   await dedupe(chatId, g);
@@ -203,7 +213,7 @@ async function finish(chatId) {
   await closeTabs(chatId, Object.keys(s.owned).map(Number).filter((id) => id !== keep));
   if (keep !== null) delete s.owned[String(keep)];
 
-  const groups = await chrome.tabGroups.query({ title: titleFor(chatId) }).catch(() => []);
+  const groups = await groupsFor(chatId).catch(() => []);
   if (s.groupId !== null && !groups.some((g) => g.id === s.groupId)) {
     // Renamed or recoloured since we made it — still ours.
     const g = await chrome.tabGroups.get(s.groupId).catch(() => null);

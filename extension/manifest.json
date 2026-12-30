@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "CopperOS: Automate your browser with AI",
+  "name": "DuckBrowse",
   "version": "1.1.5",
-  "description": "CopperOS is an Open-Source Agentic Browser Extension that lets AI perform tasks on your browser.",
+  "description": "Run AI-assisted browser tasks from the DuckBrowse side panel.",
   "homepage_url": "https://copper.jassydev.com",
   "permissions": [
     "tabs",
@@ -28,7 +28,7 @@
     "type": "module"
   },
   "action": {
-    "default_title": "CopperOS",
+    "default_title": "DuckBrowse",
     "default_icon": {
       "16": "assets/icons/icon-16.png",
       "32": "assets/icons/icon-32.png",

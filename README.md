@@ -1,3 +1,9 @@
+# DuckBrowse
+
+DuckBrowse is this fork’s local-first, model-agnostic Chrome browser agent.
+For the fork’s architecture, development workflow, and priorities, see
+[AGENTS.md](AGENTS.md). The CopperOS links below point to the upstream project.
+
 <img width="1230" height="454" alt="CopperOS browser agent for Chrome" src="https://github.com/user-attachments/assets/188a612f-5722-4d58-9184-9ea006a7e903" />
 
 

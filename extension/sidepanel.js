@@ -74,7 +74,7 @@ function endBoot() {
 }
 setTimeout(endBoot, 6000);
 try {
-  $("version").textContent = `CopperOS v${chrome.runtime.getManifest().version}`;
+  $("version").textContent = `DuckBrowse v${chrome.runtime.getManifest().version}`;
 } catch {
   // No manifest to read (a page opened outside the extension): no version line.
 }
@@ -803,7 +803,7 @@ function renderEvent(ev, live = false) {
   if (kind === "say") {
     clearPending();
     addTheirs(text);
-    if (live) announce(`CopperOS says: ${text.replace(/[*_`#>]/g, "").replace(/\s+/g, " ").trim().slice(0, 400)}`);
+    if (live) announce(`DuckBrowse says: ${text.replace(/[*_`#>]/g, "").replace(/\s+/g, " ").trim().slice(0, 400)}`);
     return;
   }
   if (kind === "run-phase") return showRunPhase(text);
@@ -1086,7 +1086,7 @@ function showAsk(pending) {
   $("ask").hidden = false;
   renderAsk();
   renderGated();
-  announce(`CopperOS has a question. ${questions[0].question}`);
+  announce(`DuckBrowse has a question. ${questions[0].question}`);
   if (document.hasFocus() && !$("ask").contains(document.activeElement)) $("ask").focus({ preventScroll: true });
 }
 
@@ -2243,7 +2243,7 @@ function askMemories(msg) {
       error:
         backend === "local"
           ? "No answer from the broker on this computer. It may need updating: git pull in browsercontrol, then restart it."
-          : "No answer from CopperOS. Try again in a moment.",
+          : "No answer from DuckBrowse. Try again in a moment.",
     });
   }, MEMORIES_TIMEOUT_MS);
 }
@@ -2287,7 +2287,7 @@ function renderMemories(memories) {
   if (memories.length === 0) {
     const empty = document.createElement("div");
     empty.id = "memory-empty";
-    empty.textContent = "Nothing saved yet. CopperOS saves facts it learns as it works, like your answers to form questions, and you can add your own above.";
+    empty.textContent = "Nothing saved yet. DuckBrowse saves facts it learns as it works, like your answers to form questions, and you can add your own above.";
     list.appendChild(empty);
     return;
   }
@@ -2422,7 +2422,7 @@ function askWorkflows(msg) {
       error:
         backend === "local"
           ? "No answer from the broker on this computer. It may need updating: git pull in browsercontrol, then restart it."
-          : "No answer from CopperOS. Try again in a moment.",
+          : "No answer from DuckBrowse. Try again in a moment.",
     });
   }, WORKFLOWS_TIMEOUT_MS);
 }
@@ -2616,7 +2616,7 @@ function renderWorkflows() {
     const empty = document.createElement("div");
     empty.id = "wf-empty";
     empty.textContent =
-      "No molds yet. Press New mold and describe it in your own words: CopperOS asks about anything missing and writes it up. When a task repeats, it offers to save it as one too.";
+      "No molds yet. Press New mold and describe it in your own words: DuckBrowse asks about anything missing and writes it up. When a task repeats, it offers to save it as one too.";
     list.appendChild(empty);
     return;
   }
