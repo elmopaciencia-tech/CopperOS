@@ -11,17 +11,18 @@ let active = null; // { tabId, onFrame }
 
 chrome.debugger.onEvent.addListener(async (source, method, params) => {
   if (method !== "Page.screencastFrame") return;
-  if (!active || source.tabId !== active.tabId) return;
+  const stream = active;
+  if (!stream || source.tabId !== stream.tabId) return;
 
   // Ack first; Chrome stops emitting frames until the previous one is acked.
   try {
-    await send(active.tabId, "Page.screencastFrameAck", {
+    await send(stream.tabId, "Page.screencastFrameAck", {
       sessionId: params.sessionId,
     });
   } catch {
     // Tab went away mid-stream.
   }
-  active.onFrame(params.data);
+  if (active === stream) stream.onFrame(params.data);
 });
 
 export async function start(tabId, onFrame, { maxWidth = 800, everyNthFrame = 2 } = {}) {

@@ -1,4 +1,7 @@
 import "dotenv/config";
+import { localVibe } from "./vibe.js";
+import { startSchedules } from "./schedules.js";
+import { moldPrompt } from "./ai-access.js";
 import { createServer, type ServerResponse } from "node:http";
 import { timingSafeEqual } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -311,16 +314,25 @@ server.start(PORT, {
   },
 }).on("error", (err) => exitIfPortTaken(err, PORT));
 
+startSchedules(USER, () => server.isConnected() && runningIds().size === 0, async (workflow) => {
+  const agent = register(Agent.blank(USER));
+  await agent.setApprovalMode("all");
+  if (!server.isConnected() || runningIds().size) return;
+  await runTask(agent, moldPrompt(workflow, "This is a scheduled run. Start in a new tab on the site named in the steps."), {
+    fromMold: workflow.id,
+  });
+});
+
 console.log(`[broker] model: ${activeModelLabel(USER)}`);
 console.log("[broker] load the unpacked extension, then type a task in its popup.");
-console.log("[broker] change provider/model/API keys any time from the extension's Settings page.");
+if (!localVibe()) console.log("[broker] change provider/model/API keys any time from the extension's Settings page.");
 
 // Fail at startup rather than on the first task: a stopped Ollama or a model
 // that was never pulled are both easy mistakes with unhelpful mid-run errors.
 // Only meaningful when Ollama is the active provider.
 void (async () => {
   const cfg = getConfig(USER);
-  if (cfg.provider !== "ollama") return;
+  if (localVibe() || cfg.provider !== "ollama") return;
   try {
     const res = await fetch(`${cfg.ollama.host.replace(/\/$/, "")}/api/tags`);
     const { models } = (await res.json()) as { models?: { name: string }[] };

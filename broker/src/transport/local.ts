@@ -190,7 +190,7 @@ export class LocalServer implements Transport {
         try {
           const workflows =
             msg.type === "save_workflow"
-              ? await handlers.onSaveWorkflow({ id: msg.id, name: msg.name, steps: msg.steps })
+              ? await handlers.onSaveWorkflow({ id: msg.id, name: msg.name, steps: msg.steps, repeatMinutes: msg.repeatMinutes })
               : msg.type === "delete_workflow"
                 ? await handlers.onDeleteWorkflow(msg.id)
                 : await handlers.onListWorkflows();

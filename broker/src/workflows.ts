@@ -44,7 +44,7 @@ export async function listWorkflows(userId: string): Promise<Workflow[]> {
  */
 export async function saveWorkflow(
   userId: string,
-  input: { id?: unknown; name: unknown; steps: unknown },
+  input: { id?: unknown; name: unknown; steps: unknown; repeatMinutes?: unknown },
 ): Promise<Workflow[]> {
   const name = String(input.name ?? "").replace(/\s+/g, " ").trim().slice(0, NAME_CAP);
   const steps = String(input.steps ?? "").replace(/\r\n/g, "\n").trim().slice(0, STEPS_CAP);
@@ -63,6 +63,12 @@ export async function saveWorkflow(
   if (!old && existing.length >= MAX_WORKFLOWS) {
     throw new Error(`You can keep up to ${MAX_WORKFLOWS} molds. Delete one you no longer use first.`);
   }
+  const repeatMinutes = input.repeatMinutes === undefined ? old?.repeatMinutes : input.repeatMinutes;
+  if (repeatMinutes !== undefined &&
+      (typeof repeatMinutes !== "number" || !Number.isInteger(repeatMinutes) ||
+       (repeatMinutes !== 0 && (repeatMinutes < 15 || repeatMinutes > 10080)))) {
+    throw new Error("Choose an interval from 15 to 10,080 minutes, or 0 to turn it off.");
+  }
   const now = stamp();
   await store().putWorkflow(userId, {
     id: old?.id ?? newId(),
@@ -70,6 +76,7 @@ export async function saveWorkflow(
     steps,
     created: old?.created ?? now,
     updated: now,
+    ...(repeatMinutes ? { repeatMinutes } : {}),
   });
   return listWorkflows(userId);
 }

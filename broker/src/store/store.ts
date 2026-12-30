@@ -32,6 +32,7 @@ export type WorkflowRecord = {
   steps: string;
   created: string;
   updated: string;
+  repeatMinutes?: number;
 };
 
 /** What the chat list shows for one chat, without loading its transcript. */

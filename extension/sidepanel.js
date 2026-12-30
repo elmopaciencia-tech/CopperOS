@@ -1,3 +1,4 @@
+import { downloadDemo } from "./demo-gif.js";
 import { fetchNews, pick } from "./announcements.js";
 import { answered, dayText, mayAsk, mayShow, putOff } from "./survey.js";
 
@@ -554,6 +555,7 @@ function startRun(startedAt) {
   el.innerHTML =
     '<div class="run-h"><span class="t"></span><span class="meta"></span>' +
     `<button class="ib sm watch" type="button" title="Watch live" aria-label="Watch live">${icon("look")}</button>` +
+    '<button class="btn sm demo" type="button">Record GIF</button>' +
     `<button class="btn sm stop" type="button">${icon("stop")}Stop</button></div>` +
     '<button class="sum" type="button" hidden></button>' +
     '<div class="run-b" hidden>' +
@@ -564,7 +566,35 @@ function startRun(startedAt) {
   el.querySelector(".stop").addEventListener("click", cancelRun);
   el.querySelector(".watch").addEventListener("click", toggleWatch);
   log.appendChild(el);
-  const r = { el, steps: 0, startedAt, showAll: false };
+  const r = { el, steps: 0, startedAt, showAll: false, demo: null };
+  const demoButton = el.querySelector(".demo");
+  demoButton.addEventListener("click", async () => {
+    if (!r.demo && run === r) {
+      r.demo = { recording: true, frames: [] };
+      demoButton.textContent = "Save GIF";
+      if (!watching) toggleWatch();
+      return;
+    }
+    if (!r.demo) return;
+    r.demo.recording = false;
+    if (!r.demo.frames.length) {
+      r.demo = null;
+      demoButton.textContent = "Record GIF";
+      showToast("No preview frames were captured.");
+      return;
+    }
+    demoButton.disabled = true;
+    try {
+      await downloadDemo(r.demo.frames);
+      r.demo = null;
+      demoButton.hidden = run !== r;
+      demoButton.textContent = "Record GIF";
+    } catch {
+      showToast("Could not save the GIF. Try again.");
+    } finally {
+      demoButton.disabled = false;
+    }
+  });
   el.querySelector(".more").addEventListener("click", () => {
     r.showAll = true;
     renderSteps(r);
@@ -661,6 +691,10 @@ function finishRun(kind, text, at = null) {
   const r = run;
   if (!r) return;
   run = null;
+  if (r.demo) r.demo.recording = false;
+  const demoButton = r.el.querySelector(".demo");
+  demoButton.hidden = !r.demo?.frames.length;
+  if (!demoButton.hidden) r.el.querySelector(".sum").before(demoButton);
   if (kind === null && r.steps === 0) {
     r.el.remove();
     return;
@@ -1217,6 +1251,8 @@ function closeHistory() {
 
 /** The Molds page, opened from the top bar: its own window, beside Chats. */
 function openMolds() {
+  void chrome.runtime.sendMessage({ type: "workflow_record_status" })
+    .then((status) => showRecording(Boolean(status?.recording))).catch(() => {});
   moldsOpen = true;
   closeSettings();
   closeMemories();
@@ -2571,7 +2607,8 @@ function workflowItem(w) {
   const date = new Date(w.updated);
   meta.textContent =
     `${n} step${n === 1 ? "" : "s"}` +
-    (isNaN(date) ? "" : ` · Saved ${date.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}`);
+    (isNaN(date) ? "" : ` · Saved ${date.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}`) +
+    (w.repeatMinutes ? ` · Every ${w.repeatMinutes} min` : "");
 
   const acts = document.createElement("div");
   acts.className = "acts2";
@@ -2584,7 +2621,7 @@ function workflowItem(w) {
   edit.type = "button";
   edit.className = "link";
   edit.textContent = "Edit";
-  edit.addEventListener("click", () => openEditor({ id: w.id, name: w.name, steps: w.steps }));
+  edit.addEventListener("click", () => openEditor({ id: w.id, name: w.name, steps: w.steps, repeatMinutes: w.repeatMinutes }));
   const spacer = document.createElement("span");
   spacer.className = "spacer";
   // Two clicks: "Delete", then "Delete for good?" within a few seconds.
@@ -2794,7 +2831,9 @@ function updateEditorSave() {
   $("wf-save").disabled = !editing || editing.drafting || !$("wf-name").value.trim() || !$("wf-steps").value.trim();
 }
 
-function openEditor({ id = null, name = "", steps = "", drafting = false } = {}) {
+function openEditor({ id = null, name = "", steps = "", drafting = false, repeatMinutes = 0 } = {}) {
+  $("wf-repeat-row").hidden = backend !== "local";
+  $("wf-repeat").value = repeatMinutes;
   editing = { id, drafting };
   $("wf-editor-title").textContent = drafting ? "Writing up the mold" : id ? "Edit mold" : "New mold";
   $("wf-name").value = name;
@@ -2846,6 +2885,32 @@ function workflowDraftResult(msg) {
   $("wf-steps").focus();
 }
 
+function showRecording(active) {
+  $("wf-record").textContent = active ? "Stop recording" : "Record this tab";
+  $("wf-record").dataset.recording = String(active);
+}
+
+$("wf-record").addEventListener("click", async () => {
+  const button = $("wf-record");
+  button.disabled = true;
+  try {
+    const type = button.dataset.recording === "true" ? "workflow_record_stop" : "workflow_record_start";
+    const result = await chrome.runtime.sendMessage({ type });
+    if (result?.error) throw new Error(result.error);
+    showRecording(result.recording);
+    $("wf-status").textContent = result.recording
+      ? "Recording this tab’s links, buttons and page changes for up to 10 minutes."
+      : "";
+    if (result.steps) openEditor({ name: "Recorded workflow", steps: result.steps });
+  } catch (error) {
+    $("wf-status").textContent = error.message;
+    const status = await chrome.runtime.sendMessage({ type: "workflow_record_status" }).catch(() => null);
+    showRecording(Boolean(status?.recording));
+  } finally {
+    button.disabled = false;
+  }
+});
+
 $("wf-new").addEventListener("click", startNewMold);
 $("wf-cancel").addEventListener("click", closeEditor);
 $("wf-editor").addEventListener("click", (e) => {
@@ -2860,7 +2925,10 @@ $("wf-save").addEventListener("click", () => {
   if (!name || !steps) return;
   editorNote("");
   setBusy($("wf-save"), true);
-  askWorkflows({ type: "save_workflow", id: editing.id, name, steps });
+  askWorkflows({
+    type: "save_workflow", id: editing.id, name, steps,
+    ...(backend === "local" && { repeatMinutes: Number($("wf-repeat").value) }),
+  });
 });
 
 // ── suggestions ──────────────────────────────────────────────────────────
@@ -3262,6 +3330,12 @@ port.onMessage.addListener((msg) => {
     case "frame": {
       const img = run?.el.querySelector(".live img");
       if (img) img.src = `data:image/jpeg;base64,${msg.data}`;
+      const demo = run?.demo;
+      if (demo?.recording && msg.data?.length <= 500_000 &&
+          Date.now() - (demo.frames.at(-1)?.at ?? 0) >= 500) {
+        demo.frames.push({ data: msg.data, at: Date.now() });
+        if (demo.frames.length >= 60) demo.recording = false;
+      }
       break;
     }
 

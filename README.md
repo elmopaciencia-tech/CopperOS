@@ -36,6 +36,36 @@ than the native `/api/chat`. The compat layer gives real `tool_call` ids, so
 parallel tool calls pair up unambiguously, and it accepts image blocks *inside*
 tool-result messages — which the vision escalation depends on.
 
+## Local Mistral Vibe CLI
+
+Run the local broker with `COPPEROS_LOCAL_MODEL=vibe` in `broker/.env`.
+The broker defaults to `~/.local/bin/vibe`, model alias `mistral-5-0-flash`,
+and thinking level `max`. Override them with `COPPEROS_VIBE_BIN`,
+`COPPEROS_VIBE_MODEL`, or `COPPEROS_VIBE_THINKING`. Sign in to Vibe before
+starting the broker and choose the local broker in the side panel.
+
+CopperOS asks Vibe to propose a browser action or answer each turn. The broker
+executes proposed actions through its existing approval and browser-tool flow.
+The adapter runs each model turn in headless text mode with Vibe tools disabled,
+so model perception uses the accessibility tree and page text. The live preview
+and GIF recorder still work for people. Vibe uses the account and provider already
+configured in your CLI.
+
+### Browser features
+
+- Ask the agent to capture browser diagnostics before reproducing a problem.
+  This collects recent console messages, uncaught JavaScript errors, and HTTP
+  response metadata in the current tab until stopped or detached.
+- To demonstrate a workflow, open **Molds → Record this tab**. Record links,
+  buttons and navigation in one tab, then choose **Stop recording**. Review the
+  proposed steps in the editor and add any required inputs before saving.
+- In the local mold editor, set **Repeat every** to schedule a saved workflow.
+  Chrome and the local broker must be running. Due runs start in a fresh chat
+  when the browser is connected and idle, with approval set to **All**.
+- Choose **Record GIF** in a running task's header, then **Save GIF**. It collects
+  up to 60 live preview frames in the side panel and exports the GIF locally.
+  Review recordings before sharing them.
+
 ## Setup
 
 Step-by-step guide: [copper.jassydev.com/setup](https://copper.jassydev.com/setup).

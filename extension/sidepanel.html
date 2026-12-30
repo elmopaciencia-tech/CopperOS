@@ -3752,6 +3752,7 @@
         </p>
         <div class="wf-bar">
           <button id="wf-new" class="btn" type="button">New mold</button>
+          <button id="wf-record" class="btn" type="button">Record this tab</button>
         </div>
         <div id="wf-status" class="help" role="status"></div>
         <div id="wf-list"></div>
@@ -4283,6 +4284,11 @@
           spellcheck="true"
           placeholder="1. Open indeed.com and search for <job title>&#10;2. Filter to jobs posted this week&#10;3. Apply to each one that fits my résumé&#10;4. Stop after <number> applications"
         ></textarea>
+        <div id="wf-repeat-row" hidden>
+          <label for="wf-repeat">Repeat every (minutes)</label>
+          <input id="wf-repeat" type="number" min="0" max="10080" step="1" value="0" />
+          <div class="help">Enter 15 to 10,080 minutes, or 0 to turn it off. Keep Chrome and the local broker open.</div>
+        </div>
         <div id="wf-editor-note" class="help" role="status"></div>
         <div class="gate-actions">
           <button id="wf-cancel" class="btn" type="button">Cancel</button>

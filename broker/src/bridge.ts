@@ -56,7 +56,7 @@ export type BridgeHandlers = {
   onDeleteMemory: (key: string) => Promise<MemoryView[]>;
   /** The Workflows page: every saved workflow, and saving, deleting or drafting one. The first three answer with the list as it now is. */
   onListWorkflows: () => Promise<Workflow[]>;
-  onSaveWorkflow: (input: { id?: unknown; name: unknown; steps: unknown }) => Promise<Workflow[]>;
+  onSaveWorkflow: (input: { id?: unknown; name: unknown; steps: unknown; repeatMinutes?: unknown }) => Promise<Workflow[]>;
   onDeleteWorkflow: (id: unknown) => Promise<Workflow[]>;
   /** A chat — or a task just asked for, when `request` is given — written up as steps. */
   onDraftWorkflow: (chatId: string | undefined, request: string | undefined) => Promise<{ name: string; steps: string }>;

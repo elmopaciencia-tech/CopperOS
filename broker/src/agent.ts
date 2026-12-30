@@ -10,6 +10,7 @@ import { createHash } from "node:crypto";
 
 import { setTimeout as sleep } from "node:timers/promises";
 import OpenAI from "openai";
+import { localVibe, vibeCompletion } from "./vibe.js";
 import {
   abortedError,
   emit,
@@ -141,11 +142,14 @@ type Knobs = {
 
 /** Cheap, never throws — just labels which model a chat was/is using. */
 function activeLabel(cfg: LLMConfig): string {
-  return `${cfg.provider}:${cfg[cfg.provider].model}`;
+  const vibe = localVibe();
+  return vibe ? `vibe:${vibe.model}` : `${cfg.provider}:${cfg[cfg.provider].model}`;
 }
 
 /** Provider + model + a ready OpenAI-compatible client, resolved from the current settings. */
 function resolveActive(cfg: LLMConfig) {
+  const vibe = localVibe();
+  if (vibe) return { label: `vibe:${vibe.model}`, model: vibe.model, vibe };
   if (cfg.provider === "openai") {
     if (!cfg.openai.apiKey) {
       throw new Error(
@@ -908,6 +912,9 @@ async function requestCompletion(
   toolChoice?: "none",
   tools: OpenAI.Chat.Completions.ChatCompletionTool[] = TOOL_DEFS,
 ) {
+  if (active.vibe) {
+    return vibeCompletion(active.vibe, stripImages(messages, IMAGE_LEFT_OUT), toolChoice ? [] : tools, signal);
+  }
   const body = (effort: Effort) =>
     ({
       model: active.model,
@@ -1564,7 +1571,7 @@ export class Agent {
     const active = activeFor(this.userId, config, meter);
     this.session.model = active.label;
     const budget = await historyBudgetChars(config);
-    this.images = await acceptsImages(config);
+    this.images = active.vibe ? false : await acceptsImages(config);
     return { abort, active, budget };
   }
 

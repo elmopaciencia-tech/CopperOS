@@ -1,9 +1,6 @@
 // Low-level chrome.debugger / CDP plumbing.
 //
-// Deliberately NOT enabling the Runtime domain: the well-known CDP-detection
-// trick logs an object with a getter on `.stack` to console.debug, and that
-// getter only fires when Runtime is attached. Page/DOM/Accessibility/
-// Network/Input/Emulation are all we need, and they leave that check silent.
+// Diagnostics enables the Runtime domain on demand for the tab being debugged.
 
 import * as activity from "./activity.js";
 import { isRestrictedUrl } from "./restricted.js";

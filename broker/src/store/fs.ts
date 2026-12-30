@@ -22,7 +22,7 @@ import { LOCAL_USER, summarize, type ChatSummary, type MemoryRecord, type Store,
 export const DEFAULT_STORAGE_DIR =
   process.env.STORAGE_DIR ?? path.resolve(import.meta.dirname, "../../../storage");
 
-async function writeAtomic(file: string, text: string): Promise<void> {
+export async function writeAtomic(file: string, text: string): Promise<void> {
   await mkdir(path.dirname(file), { recursive: true });
   const tmp = `${file}.tmp`;
   await writeFile(tmp, text, "utf8");
@@ -30,7 +30,7 @@ async function writeAtomic(file: string, text: string): Promise<void> {
 }
 
 /** The file's parsed JSON, or null if it does not exist. Any other failure throws. */
-async function readJson(file: string): Promise<unknown | null> {
+export async function readJson(file: string): Promise<unknown | null> {
   let raw: string;
   try {
     raw = await readFile(file, "utf8");
@@ -167,7 +167,7 @@ export class FsStore implements Store {
       try {
         const w = JSON.parse(await readFile(path.join(dir, f), "utf8")) as Partial<WorkflowRecord>;
         if (typeof w.id === "string" && typeof w.name === "string" && typeof w.steps === "string") {
-          found.push({ id: w.id, name: w.name, steps: w.steps, created: w.created ?? "", updated: w.updated ?? "" });
+          found.push({ id: w.id, name: w.name, steps: w.steps, created: w.created ?? "", updated: w.updated ?? "", repeatMinutes: w.repeatMinutes });
         }
       } catch (err) {
         console.warn(`[workflows] skipping unreadable file ${f}: ${String(err)}`);

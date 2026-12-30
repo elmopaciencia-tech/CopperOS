@@ -21,12 +21,28 @@ import * as nav from "./nav.js";
 import * as sheets from "./sheets.js";
 import { uploadFiles } from "./upload.js";
 import * as som from "./som.js";
+import * as workflowRecorder from "./workflow-recorder.js";
+import * as diagnostics from "./diagnostics.js";
 import * as screencast from "./screencast.js";
 import * as presence from "./presence.js";
 import * as workspace from "./workspace.js";
 import * as auth from "./auth.js";
 import { LOCAL_URL, cloud, getBackend, localBrokerRunning, setBackend } from "./backend.js";
 import { acceptMold, reachOpenPages, stillWaiting } from "./mold-link.js";
+
+chrome.runtime.onMessage.addListener((message, sender, reply) => {
+  if (sender.url !== chrome.runtime.getURL("sidepanel.html")) return;
+  if (!["workflow_record_status", "workflow_record_start", "workflow_record_stop"].includes(message?.type)) return;
+  void (async () => {
+    if (message.type === "workflow_record_start") {
+      const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+      await workflowRecorder.start(tab);
+    }
+    const steps = message.type === "workflow_record_stop" ? await workflowRecorder.stop() : undefined;
+    reply({ recording: await workflowRecorder.recording(), steps });
+  })().catch((error) => reply({ error: error.message }));
+  return true;
+});
 
 // The UI lives in the side panel, not a popup: it stays open across tab
 // switches within a window instead of closing the moment focus leaves.
@@ -690,6 +706,13 @@ const OPS = {
     const id = await targetTab(chatId, tabId);
     const r = await nav.waitForIdle(id, { timeoutMs });
     return { ...r, page: await observe(chatId, id) };
+  },
+
+  async browser_diagnostics({ chatId, action }) {
+    const id = await targetTab(chatId);
+    if (action === "start") return diagnostics.start(id, chatId);
+    if (action === "stop") return diagnostics.stop(id, chatId);
+    return diagnostics.read(id, chatId);
   },
 
   async snapshot({ chatId, tabId }) {
@@ -1427,7 +1450,8 @@ chrome.runtime.onConnect.addListener((port) => {
     if (msg.type === "delete_memory" && typeof msg.key === "string") send({ type: "delete_memory", key: msg.key });
     if (msg.type === "list_workflows") send({ type: "list_workflows" });
     if (msg.type === "save_workflow") {
-      send({ type: "save_workflow", id: msg.id, name: msg.name, steps: msg.steps });
+      send({ type: "save_workflow", id: msg.id, name: msg.name, steps: msg.steps,
+        ...(backend === "local" && { repeatMinutes: msg.repeatMinutes }) });
     }
     if (msg.type === "delete_workflow" && typeof msg.id === "string") send({ type: "delete_workflow", id: msg.id });
     // The chat on screen, as the service worker knows it.
